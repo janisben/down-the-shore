@@ -247,6 +247,8 @@ let pricingCalendarDate =
     1
   );
 
+let currentRateEditId = "";
+
 
 let currentReservations = [];
 let currentProperties = [];
@@ -3261,172 +3263,42 @@ function renderCleaningDashboard() {
 
 
 
+
 function ratePeriodCard(period) {
+  const property =
+    currentProperties.find(
+      item => item.id === period.property_id
+    );
+
+  const ruleLabel =
+    period.blocked
+      ? "Blocked dates"
+      : period.stay_rule === "weekly"
+        ? "Weekly"
+        : period.stay_rule === "monthly"
+          ? "Monthly"
+          : "Nightly / flexible";
+
+  const notes =
+    period.notes
+      ? `<div class="rate-summary-meta">${escapeDocumentText(period.notes)}</div>`
+      : "";
+
   return `
-    <article
-      class="rate-card"
-      data-rate-id="${period.id}"
-    >
-      <div class="rate-card-grid">
-
-
-        <label>
-          Property
-          <select data-rate-property>
-            ${
-              currentProperties
-                .map(
-                  property => `
-                    <option
-                      value="${property.id}"
-                      ${
-                        property.id ===
-                        period.property_id
-                          ? "selected"
-                          : ""
-                      }
-                    >
-                      ${property.name}
-                    </option>
-                  `
-                )
-                .join("")
-            }
-          </select>
-        </label>
-
-
-        <label>
-          Stay rule
-          <select data-rate-stay-rule>
-            <option
-              value="weekly"
-              ${
-                period.stay_rule ===
-                "weekly"
-                  ? "selected"
-                  : ""
-              }
-            >
-              Weekly only
-            </option>
-            <option
-              value="flexible"
-              ${
-                period.stay_rule ===
-                "flexible"
-                  ? "selected"
-                  : ""
-              }
-            >
-              Flexible / shorter stays
-            </option>
-          </select>
-        </label>
-
-
-        <label>
-          Start date
-          <input
-            type="date"
-            value="${period.start_date}"
-            data-rate-start
-          >
-        </label>
-
-
-        <label>
-          End date
-          <input
-            type="date"
-            value="${period.end_date}"
-            data-rate-end
-          >
-        </label>
-
-
-        <label>
-          Weekly price
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value="${period.weekly_price ?? ""}"
-            data-rate-weekly
-          >
-        </label>
-
-
-        <label>
-          Nightly price
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value="${period.nightly_price ?? ""}"
-            data-rate-nightly
-          >
-        </label>
-
-
-        <label>
-          Minimum nights
-          <input
-            type="number"
-            min="1"
-            value="${period.minimum_nights || 1}"
-            data-rate-minimum
-          >
-        </label>
-
-
-        <label class="rate-blocked-row">
-          <input
-            type="checkbox"
-            data-rate-blocked
-            ${period.blocked ? "checked" : ""}
-          >
-          Block these dates
-        </label>
-
-
-        <label class="full">
-          Notes
-          <textarea
-            rows="2"
-            data-rate-notes
-          >${period.notes || ""}</textarea>
-        </label>
-
-
+    <article class="rate-summary-card" data-rate-id="${period.id}">
+      <div>
+        <div class="rate-summary-dates">${formatDate(period.start_date)} – ${formatDate(period.end_date)}</div>
+        <div class="rate-summary-meta">${escapeDocumentText(property?.name || "Property")} · ${ruleLabel}${period.minimum_nights && !period.blocked ? ` · ${period.minimum_nights} night minimum` : ""}</div>
+        ${notes}
       </div>
-
-
-      <div
-        class="row"
-        style="margin-top:12px;"
-      >
-        <button
-          type="button"
-          data-rate-action="save"
-        >
-          Save changes
-        </button>
-
-
-        <button
-          type="button"
-          class="danger"
-          data-rate-action="delete"
-        >
-          Delete
-        </button>
+      <div class="rate-summary-price">${pricingPeriodLabel(period)}</div>
+      <div class="rate-summary-actions">
+        <button type="button" data-rate-action="edit">Edit</button>
+        <button type="button" class="danger" data-rate-action="delete">Delete</button>
       </div>
     </article>
   `;
 }
-
-
 
 
 
@@ -3660,22 +3532,229 @@ function renderPropertySettings() {
 
 
 
+
+function rateEditorMode() {
+  return ratePeriodForm?.elements.blocked?.checked
+    ? "blocked"
+    : rateStayRule?.value || "flexible";
+}
+
+
+function syncRateEditorFields() {
+  const mode = rateEditorMode();
+
+  ratePeriodForm
+    ?.querySelectorAll("[data-rate-mode]")
+    .forEach(button => {
+      button.classList.toggle(
+        "active",
+        button.dataset.rateMode === mode
+      );
+    });
+
+  ratePeriodForm
+    ?.querySelectorAll("[data-rate-field]")
+    .forEach(field => {
+      const fieldName = field.dataset.rateField;
+      field.hidden =
+        fieldName !== mode &&
+        !(fieldName === "minimum" && mode === "flexible");
+    });
+
+  const hint =
+    document.getElementById("rateDateHint");
+
+  if (hint) {
+    hint.textContent =
+      mode === "weekly"
+        ? "Weekly prices must run Saturday to Saturday for exactly 7 nights."
+        : mode === "monthly"
+          ? "Choose the full date range this monthly price applies to."
+          : mode === "blocked"
+            ? "Guests will not be able to request these dates."
+            : "Choose the date range, nightly price, and minimum number of nights.";
+  }
+}
+
+
+function updateRateEditorSummary() {
+  const summary =
+    document.getElementById("rateEditorSummary");
+
+  if (!summary || !ratePeriodForm) {
+    return;
+  }
+
+  const form = new FormData(ratePeriodForm);
+  const property =
+    currentProperties.find(
+      item => item.id === form.get("property_id")
+    );
+  const start = form.get("start_date");
+  const end = form.get("end_date");
+  const mode = rateEditorMode();
+
+  if (!property || !start || !end) {
+    summary.textContent =
+      "Choose a property and dates to see a summary.";
+    return;
+  }
+
+  let priceText = "";
+  if (mode === "blocked") {
+    priceText = "Blocked";
+  } else if (mode === "weekly") {
+    priceText =
+      form.get("weekly_price")
+        ? `${formatMoney(form.get("weekly_price"))} per week`
+        : "Enter a weekly price";
+  } else if (mode === "monthly") {
+    priceText =
+      form.get("monthly_price")
+        ? `${formatMoney(form.get("monthly_price"))} per month`
+        : "Enter a monthly price";
+  } else {
+    priceText =
+      form.get("nightly_price")
+        ? `${formatMoney(form.get("nightly_price"))} per night`
+        : "Enter a nightly price";
+  }
+
+  summary.textContent =
+    `${property.name} · ${formatDate(start)} – ${formatDate(end)} · ${priceText}`;
+}
+
+
+function resetRateEditor({
+  keepProperty = true,
+  keepDates = false
+} = {}) {
+  const propertyId =
+    keepProperty
+      ? (
+          rateProperty?.value ||
+          pricingCalendarProperty?.value ||
+          ""
+        )
+      : "";
+  const start =
+    keepDates
+      ? ratePeriodForm.elements.start_date.value
+      : "";
+  const end =
+    keepDates
+      ? ratePeriodForm.elements.end_date.value
+      : "";
+
+  currentRateEditId = "";
+  ratePeriodForm.reset();
+  rateStayRule.value = "flexible";
+  ratePeriodForm.elements.blocked.checked = false;
+  ratePeriodForm.elements.minimum_nights.value = "2";
+  rateProperty.value = propertyId;
+  ratePeriodForm.elements.start_date.value = start;
+  ratePeriodForm.elements.end_date.value = end;
+
+  const title = document.getElementById("rateEditorTitle");
+  const save = document.getElementById("rateEditorSave");
+  const cancel = document.getElementById("rateEditorCancel");
+
+  if (title) title.textContent = "Add pricing";
+  if (save) save.textContent = "Save new pricing";
+  if (cancel) cancel.hidden = true;
+
+  syncRateEditorFields();
+  updateRateEditorSummary();
+}
+
+
+function loadRateIntoEditor(period) {
+  if (!period || !ratePeriodForm) {
+    return;
+  }
+
+  currentRateEditId = period.id;
+  rateProperty.value = period.property_id || "";
+  rateStayRule.value =
+    period.stay_rule === "monthly"
+      ? "monthly"
+      : period.stay_rule === "weekly"
+        ? "weekly"
+        : "flexible";
+  ratePeriodForm.elements.blocked.checked =
+    Boolean(period.blocked);
+  ratePeriodForm.elements.start_date.value =
+    period.start_date || "";
+  ratePeriodForm.elements.end_date.value =
+    period.end_date || "";
+  ratePeriodForm.elements.weekly_price.value =
+    period.weekly_price ?? "";
+  ratePeriodForm.elements.monthly_price.value =
+    period.monthly_price ?? "";
+  ratePeriodForm.elements.nightly_price.value =
+    period.nightly_price ?? "";
+  ratePeriodForm.elements.minimum_nights.value =
+    period.minimum_nights || 1;
+  ratePeriodForm.elements.notes.value =
+    period.notes || "";
+
+  if (pricingCalendarProperty) {
+    pricingCalendarProperty.value =
+      period.property_id || "";
+  }
+
+  const title = document.getElementById("rateEditorTitle");
+  const save = document.getElementById("rateEditorSave");
+  const cancel = document.getElementById("rateEditorCancel");
+
+  if (title) title.textContent = "Edit saved pricing";
+  if (save) save.textContent = "Save changes";
+  if (cancel) cancel.hidden = false;
+
+  syncRateEditorFields();
+  updateRateEditorSummary();
+  renderPricingCalendar();
+
+  ratePeriodForm.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+
 function renderRatePeriods() {
   renderPricingCalendar();
 
+  const selectedProperty =
+    pricingCalendarProperty?.value ||
+    currentProperties[0]?.id ||
+    "";
+  const showPast =
+    document.getElementById("pricingShowPast")?.checked;
+  const today = isoDate(new Date());
 
-  if (!currentRatePeriods.length) {
+  const visiblePeriods =
+    currentRatePeriods
+      .filter(period =>
+        (!selectedProperty ||
+          period.property_id === selectedProperty) &&
+        (showPast || period.end_date >= today)
+      )
+      .sort((a, b) =>
+        String(a.start_date).localeCompare(String(b.start_date))
+      );
+
+  if (!visiblePeriods.length) {
     ratePeriodsList.innerHTML = `
       <div class="meta">
-        No rate periods yet. Add your first one above.
+        No ${showPast ? "" : "current or future "}pricing is saved for this property.
       </div>
     `;
     return;
   }
 
-
   ratePeriodsList.innerHTML =
-    currentRatePeriods
+    visiblePeriods
       .map(ratePeriodCard)
       .join("");
 }
@@ -8037,27 +8116,92 @@ document.addEventListener(
 
 
 
+
 rateStayRule.addEventListener(
   "change",
   () => {
     const minimum =
       ratePeriodForm.elements.minimum_nights;
 
-
-    if (
-      rateStayRule.value ===
-      "weekly"
-    ) {
+    if (rateStayRule.value === "weekly") {
       minimum.value = "7";
-    } else if (
-      Number(minimum.value) === 7
-    ) {
+    } else if (rateStayRule.value === "monthly") {
+      minimum.value = "28";
+    } else if (Number(minimum.value) >= 7) {
       minimum.value = "2";
     }
+
+    syncRateEditorFields();
+    updateRateEditorSummary();
   }
 );
 
 
+ratePeriodForm.addEventListener(
+  "click",
+  event => {
+    const modeButton =
+      event.target.closest("[data-rate-mode]");
+
+    if (!modeButton) {
+      return;
+    }
+
+    const mode = modeButton.dataset.rateMode;
+    ratePeriodForm.elements.blocked.checked =
+      mode === "blocked";
+    rateStayRule.value =
+      mode === "weekly" || mode === "monthly"
+        ? mode
+        : "flexible";
+    rateStayRule.dispatchEvent(
+      new Event("change", { bubbles: true })
+    );
+  }
+);
+
+
+ratePeriodForm.addEventListener(
+  "input",
+  updateRateEditorSummary
+);
+
+
+rateProperty.addEventListener(
+  "change",
+  () => {
+    if (pricingCalendarProperty) {
+      pricingCalendarProperty.value =
+        rateProperty.value;
+    }
+    renderRatePeriods();
+    updateRateEditorSummary();
+  }
+);
+
+
+document
+  .getElementById("rateEditorCancel")
+  ?.addEventListener(
+    "click",
+    () => resetRateEditor()
+  );
+
+
+document
+  .getElementById("rateEditorClear")
+  ?.addEventListener(
+    "click",
+    () => resetRateEditor()
+  );
+
+
+document
+  .getElementById("pricingShowPast")
+  ?.addEventListener(
+    "change",
+    renderRatePeriods
+  );
 
 
 pricingCalendarProperty?.addEventListener(
@@ -8065,7 +8209,10 @@ pricingCalendarProperty?.addEventListener(
   () => {
     rateProperty.value =
       pricingCalendarProperty.value;
-    renderPricingCalendar();
+    if (currentRateEditId) {
+      resetRateEditor();
+    }
+    renderRatePeriods();
   }
 );
 
@@ -8120,12 +8267,10 @@ pricingCalendarJump?.addEventListener(
       return;
     }
 
-
     const [year, month] =
       pricingCalendarJump.value
         .split("-")
         .map(Number);
-
 
     pricingCalendarDate =
       new Date(year, month - 1, 1);
@@ -8138,72 +8283,75 @@ pricingCalendar?.addEventListener(
   "click",
   event => {
     const day =
-      event.target.closest(
-        "[data-pricing-date]"
-      );
-
+      event.target.closest("[data-pricing-date]");
 
     if (!day) {
       return;
     }
 
-
     const rateId =
       day.dataset.pricingRateId;
 
-
     if (rateId) {
-      const card =
-        ratePeriodsList.querySelector(
-          `[data-rate-id="${CSS.escape(rateId)}"]`
-        );
-
-
-      if (card) {
-        ratePeriodsList
-          .querySelectorAll(".rate-card-highlight")
-          .forEach(
-            item =>
-              item.classList.remove("rate-card-highlight")
-          );
-        card.classList.add("rate-card-highlight");
-        card.scrollIntoView({
-          behavior: "smooth",
-          block: "center"
-        });
-      }
+      loadRateIntoEditor(
+        currentRatePeriods.find(
+          period => String(period.id) === String(rateId)
+        )
+      );
       return;
     }
 
+    const mode = rateEditorMode();
+    resetRateEditor();
+    rateProperty.value =
+      pricingCalendarProperty.value;
+    ratePeriodForm.elements.blocked.checked =
+      mode === "blocked";
+    rateStayRule.value =
+      mode === "weekly" || mode === "monthly"
+        ? mode
+        : "flexible";
+    syncRateEditorFields();
 
     const startDate =
       day.dataset.pricingDate;
     const endDate =
       parseDate(startDate);
     const daysToAdd =
-      rateStayRule.value === "weekly"
+      mode === "weekly"
         ? 7
-        : 1;
-
+        : mode === "monthly"
+          ? 30
+          : 1;
 
     endDate.setDate(
       endDate.getDate() + daysToAdd
     );
 
-
-    rateProperty.value =
-      pricingCalendarProperty.value;
     ratePeriodForm.elements.start_date.value =
       startDate;
     ratePeriodForm.elements.end_date.value =
       isoDate(endDate);
+    updateRateEditorSummary();
+
     ratePeriodForm.scrollIntoView({
       behavior: "smooth",
       block: "start"
     });
-    ratePeriodForm.elements.weekly_price.focus();
+
+    const priceField =
+      mode === "weekly"
+        ? ratePeriodForm.elements.weekly_price
+        : mode === "monthly"
+          ? ratePeriodForm.elements.monthly_price
+          : ratePeriodForm.elements.nightly_price;
+
+    if (mode !== "blocked") {
+      priceField.focus();
+    }
   }
 );
+
 
 
 
@@ -8213,28 +8361,19 @@ ratePeriodForm.addEventListener(
   async event => {
     event.preventDefault();
 
-
     ratePeriodMessage.className = "";
     ratePeriodMessage.textContent = "";
 
-
     const form =
-      new FormData(
-        ratePeriodForm
-      );
-
-
+      new FormData(ratePeriodForm);
     const startDate =
       form.get("start_date");
-
-
     const endDate =
       form.get("end_date");
-
-
     const stayRule =
       form.get("stay_rule");
-
+    const mode =
+      rateEditorMode();
 
     try {
       validateRateDates(
@@ -8251,73 +8390,90 @@ ratePeriodForm.addEventListener(
       return;
     }
 
-
     const weekly =
       form.get("weekly_price");
-
-
+    const monthly =
+      form.get("monthly_price");
     const nightly =
       form.get("nightly_price");
-
-
     const blocked =
-      form.get("blocked") === "on";
+      mode === "blocked";
 
+    const missingPrice =
+      !blocked && (
+        (mode === "weekly" && !weekly) ||
+        (mode === "monthly" && !monthly) ||
+        (mode === "flexible" && !nightly)
+      );
 
-    if (
-      !blocked &&
-      !weekly &&
-      !nightly
-    ) {
+    if (missingPrice) {
       message(
         ratePeriodMessage,
-        "Enter a weekly or nightly price, or block the dates.",
+        `Enter a ${mode === "weekly" ? "weekly" : mode === "monthly" ? "monthly" : "nightly"} price.`,
         true
       );
       return;
     }
 
+    const changes = {
+      property_id:
+        form.get("property_id"),
+      start_date:
+        startDate,
+      end_date:
+        endDate,
+      weekly_price:
+        mode === "weekly"
+          ? wholeDollarRate(weekly)
+          : null,
+      monthly_price:
+        mode === "monthly"
+          ? wholeDollarRate(monthly)
+          : null,
+      nightly_price:
+        mode === "flexible"
+          ? wholeDollarRate(nightly)
+          : null,
+      stay_rule:
+        stayRule,
+      minimum_nights:
+        blocked
+          ? 1
+          : mode === "weekly"
+            ? 7
+            : mode === "monthly"
+              ? 28
+              : Number(
+                  form.get("minimum_nights") ||
+                  1
+                ),
+      blocked,
+      notes:
+        form.get("notes") ||
+        null
+    };
 
     try {
-      await createRatePeriod({
-        property_id:
-          form.get("property_id"),
-        start_date:
-          startDate,
-        end_date:
-          endDate,
-        weekly_price:
-          wholeDollarRate(weekly),
-        nightly_price:
-          wholeDollarRate(nightly),
-        stay_rule:
-          stayRule,
-        minimum_nights:
-          Number(
-            form.get("minimum_nights") ||
-            1
-          ),
-        blocked,
-        notes:
-          form.get("notes") ||
-          null
-      });
-
-
-      message(
-        ratePeriodMessage,
-        "Rate period saved."
-      );
-
-
-      ratePeriodForm.reset();
-      ratePeriodForm.elements.minimum_nights.value =
-        "7";
-
+      if (currentRateEditId) {
+        await updateRatePeriod(
+          currentRateEditId,
+          changes
+        );
+        message(
+          ratePeriodMessage,
+          "Pricing updated."
+        );
+      } else {
+        await createRatePeriod(changes);
+        message(
+          ratePeriodMessage,
+          "New pricing saved."
+        );
+      }
 
       await loadRatePeriods();
+      resetRateEditor();
       renderRatePeriods();
-
 
     } catch (err) {
       message(
@@ -8330,8 +8486,6 @@ ratePeriodForm.addEventListener(
 );
 
 
-
-
 ratePeriodsList.addEventListener(
   "click",
   async event => {
@@ -8340,152 +8494,57 @@ ratePeriodsList.addEventListener(
         "button[data-rate-action]"
       );
 
-
     if (!button) {
       return;
     }
 
-
     const card =
-      button.closest(
-        "[data-rate-id]"
-      );
-
-
+      button.closest("[data-rate-id]");
     const id =
       card.dataset.rateId;
-
-
     const action =
       button.dataset.rateAction;
+    const period =
+      currentRatePeriods.find(
+        item => String(item.id) === String(id)
+      );
 
+    if (action === "edit") {
+      loadRateIntoEditor(period);
+      return;
+    }
+
+    if (action !== "delete") {
+      return;
+    }
+
+    const confirmed =
+      window.confirm(
+        "Delete this saved pricing?"
+      );
+
+    if (!confirmed) {
+      return;
+    }
 
     try {
       button.disabled = true;
+      await deleteRatePeriod(id);
 
-
-      if (action === "delete") {
-        const confirmed =
-          window.confirm(
-            "Delete this rate period?"
-          );
-
-
-        if (!confirmed) {
-          button.disabled = false;
-          return;
-        }
-
-
-        await deleteRatePeriod(id);
-
-
-        message(
-          ratePeriodMessage,
-          "Rate period deleted."
-        );
+      if (
+        String(currentRateEditId) ===
+        String(id)
+      ) {
+        resetRateEditor();
       }
 
-
-      if (action === "save") {
-        const startDate =
-          card.querySelector(
-            "[data-rate-start]"
-          ).value;
-
-
-        const endDate =
-          card.querySelector(
-            "[data-rate-end]"
-          ).value;
-
-
-        const stayRule =
-          card.querySelector(
-            "[data-rate-stay-rule]"
-          ).value;
-
-
-        validateRateDates(
-          stayRule,
-          startDate,
-          endDate
-        );
-
-
-        const weekly =
-          card.querySelector(
-            "[data-rate-weekly]"
-          ).value;
-
-
-        const nightly =
-          card.querySelector(
-            "[data-rate-nightly]"
-          ).value;
-
-
-        const blocked =
-          card.querySelector(
-            "[data-rate-blocked]"
-          ).checked;
-
-
-        if (
-          !blocked &&
-          !weekly &&
-          !nightly
-        ) {
-          throw new Error(
-            "Enter a weekly or nightly price, or block the dates."
-          );
-        }
-
-
-        await updateRatePeriod(
-          id,
-          {
-            property_id:
-              card.querySelector(
-                "[data-rate-property]"
-              ).value,
-            start_date:
-              startDate,
-            end_date:
-              endDate,
-            weekly_price:
-              wholeDollarRate(weekly),
-            nightly_price:
-              wholeDollarRate(nightly),
-            stay_rule:
-              stayRule,
-            minimum_nights:
-              Number(
-                card.querySelector(
-                  "[data-rate-minimum]"
-                ).value ||
-                1
-              ),
-            blocked,
-            notes:
-              card.querySelector(
-                "[data-rate-notes]"
-              ).value ||
-              null
-          }
-        );
-
-
-        message(
-          ratePeriodMessage,
-          "Rate period updated."
-        );
-      }
-
+      message(
+        ratePeriodMessage,
+        "Pricing deleted."
+      );
 
       await loadRatePeriods();
       renderRatePeriods();
-
 
     } catch (err) {
       message(
@@ -8498,10 +8557,6 @@ ratePeriodsList.addEventListener(
     }
   }
 );
-
-
-
-
 
 
 
