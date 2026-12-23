@@ -246,3 +246,43 @@
     aspect-ratio:4/3;
   }
 }
+
+
+/* Split hero: copy and image each have their own space */
+.hero{
+  min-height:70vh;
+  display:grid;
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  align-items:stretch;
+  padding:0;
+  background:var(--paper);
+  color:var(--ink);
+}
+.hero-inner{
+  width:auto;
+  max-width:none;
+  align-self:center;
+  padding:clamp(48px,7vw,96px);
+  background:transparent;
+  box-shadow:none;
+}
+.hero-photo{
+  min-height:70vh;
+  background:
+    url("assets/E9C0BBB1-28BE-4C74-A8C3-064DD75D5798_1_105_c.jpeg")
+    center 48%/cover no-repeat;
+}
+@media(max-width:760px){
+  .hero{
+    min-height:auto;
+    grid-template-columns:1fr;
+    padding:0;
+  }
+  .hero-inner{
+    padding:40px 22px 34px;
+  }
+  .hero-photo{
+    min-height:52vh;
+    background-position:center 48%;
+  }
+}
