@@ -89,11 +89,15 @@ function renderHome() {
 
             <p>${property.tagline}</p>
 
+            <div class="property-highlights">
+              ${property.homeHighlights || ""}
+            </div>
+
             <a
-              class="text-link"
+              class="button property-card-button"
               href="property.html?id=${property.id}"
             >
-              View home & book
+              View home & availability
             </a>
 
           </div>
@@ -352,6 +356,7 @@ async function refreshHomeCardPhotos() {
           );
 
         const photoUrl =
+          property.homeCardImage ||
           choosePrimaryPhoto(
             property,
             photos
