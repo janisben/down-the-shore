@@ -210,7 +210,43 @@ async function getRatePeriods(propertyId) {
     );
   }
 
-  return response.json();
+  const periods =
+    await response.json();
+
+  const today =
+    isoDate(new Date());
+
+  const seen =
+    new Set();
+
+  return periods
+    .filter(
+      period =>
+        String(
+          period.end_date ||
+          ""
+        ) > today
+    )
+    .filter(
+      period => {
+        const key = [
+          period.start_date,
+          period.end_date,
+          period.stay_rule,
+          period.weekly_price,
+          period.nightly_price,
+          period.minimum_nights,
+          Boolean(period.blocked)
+        ].join("|");
+
+        if (seen.has(key)) {
+          return false;
+        }
+
+        seen.add(key);
+        return true;
+      }
+    );
 }
 
 
