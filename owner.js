@@ -1710,32 +1710,49 @@ function wholeDollarRate(value) {
 
 
 
-async function createRatePeriod(
-  data
+async function ownerMutation(
+  action,
+  payload = {}
 ) {
   const res =
     await fetch(
-      `${cfg.url}/rest/v1/rate_periods`,
+      "/api/send-email",
       {
         method: "POST",
-        headers:
-          headers({
-            Prefer:
-              "return=minimal"
-          }),
+        headers: headers(),
         body:
-          JSON.stringify(data)
+          JSON.stringify({
+            action,
+            ...payload
+          })
       }
     );
 
+  const response =
+    await res.json().catch(
+      () => ({})
+    );
 
   if (!res.ok) {
     throw new Error(
-      await res.text()
+      response.error ||
+      "The Owner Portal could not save this change."
     );
   }
+
+  return response;
 }
 
+
+
+async function createRatePeriod(
+  data
+) {
+  return ownerMutation(
+    "create-rate-period",
+    { data }
+  );
+}
 
 
 
@@ -1743,58 +1760,24 @@ async function updateRatePeriod(
   id,
   changes
 ) {
-  const res =
-    await fetch(
-      `${cfg.url}/rest/v1/rate_periods?id=eq.${id}`,
-      {
-        method: "PATCH",
-        headers:
-          headers({
-            Prefer:
-              "return=minimal"
-          }),
-        body:
-          JSON.stringify({
-            ...changes,
-            updated_at:
-              new Date().toISOString()
-          })
-      }
-    );
-
-
-  if (!res.ok) {
-    throw new Error(
-      await res.text()
-    );
-  }
+  return ownerMutation(
+    "update-rate-period",
+    {
+      id,
+      changes
+    }
+  );
 }
-
 
 
 
 async function deleteRatePeriod(
   id
 ) {
-  const res =
-    await fetch(
-      `${cfg.url}/rest/v1/rate_periods?id=eq.${id}`,
-      {
-        method: "DELETE",
-        headers:
-          headers({
-            Prefer:
-              "return=minimal"
-          })
-      }
-    );
-
-
-  if (!res.ok) {
-    throw new Error(
-      await res.text()
-    );
-  }
+  return ownerMutation(
+    "delete-rate-period",
+    { id }
+  );
 }
 
 
@@ -1804,31 +1787,13 @@ async function updateReservation(
   id,
   changes
 ) {
-  const res =
-    await fetch(
-      `${cfg.url}/rest/v1/reservations?id=eq.${id}`,
-      {
-        method: "PATCH",
-
-
-        headers:
-          headers({
-            Prefer:
-              "return=minimal"
-          }),
-
-
-        body:
-          JSON.stringify(changes)
-      }
-    );
-
-
-  if (!res.ok) {
-    throw new Error(
-      await res.text()
-    );
-  }
+  return ownerMutation(
+    "update-reservation",
+    {
+      id,
+      changes
+    }
+  );
 }
 
 

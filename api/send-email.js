@@ -82,12 +82,165 @@ async function updatePropertySettings(req, res) {
   return res.status(200).json({ property: data });
 }
 
+async function mutateRatePeriod(req, res) {
+  await requireOwner(req);
+
+  const action = String(req.body?.action || "");
+  const id = String(req.body?.id || "").trim();
+  const source =
+    action === "create-rate-period"
+      ? req.body?.data
+      : req.body?.changes;
+
+  const allowedFields = [
+    "property_id",
+    "start_date",
+    "end_date",
+    "weekly_price",
+    "nightly_price",
+    "stay_rule",
+    "minimum_nights",
+    "blocked",
+    "notes",
+  ];
+
+  const values = {};
+
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    allowedFields.forEach((field) => {
+      if (field in source) {
+        values[field] = source[field];
+      }
+    });
+  }
+
+  if (action === "create-rate-period") {
+    if (!Object.keys(values).length) {
+      return res.status(400).json({
+        error: "Valid pricing information is required.",
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("rate_periods")
+      .insert(values)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return res.status(200).json({ ratePeriod: data });
+  }
+
+  if (!id) {
+    return res.status(400).json({
+      error: "A rate period is required.",
+    });
+  }
+
+  if (action === "update-rate-period") {
+    if (!Object.keys(values).length) {
+      return res.status(400).json({
+        error: "Valid pricing changes are required.",
+      });
+    }
+
+    values.updated_at = new Date().toISOString();
+
+    const { data, error } = await supabase
+      .from("rate_periods")
+      .update(values)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return res.status(200).json({ ratePeriod: data });
+  }
+
+  if (action === "delete-rate-period") {
+    const { data, error } = await supabase
+      .from("rate_periods")
+      .delete()
+      .eq("id", id)
+      .select("id")
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return res.status(200).json({ deleted: data.id });
+  }
+
+  return res.status(400).json({
+    error: "Unsupported pricing action.",
+  });
+}
+
+async function updateReservationData(req, res) {
+  await requireOwner(req);
+
+  const id = String(req.body?.id || "").trim();
+  const changes = req.body?.changes;
+
+  if (!id || !changes || typeof changes !== "object" || Array.isArray(changes)) {
+    return res.status(400).json({
+      error: "Valid reservation changes are required.",
+    });
+  }
+
+  const safeChanges = { ...changes };
+  delete safeChanges.id;
+  delete safeChanges.created_at;
+
+  if (!Object.keys(safeChanges).length) {
+    return res.status(400).json({
+      error: "No reservation changes were provided.",
+    });
+  }
+
+  const { data, error } = await supabase
+    .from("reservations")
+    .update(safeChanges)
+    .eq("id", id)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return res.status(200).json({ reservation: data });
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
   try {
+    const action = String(req.body?.action || "");
+
+    if (
+      [
+        "create-rate-period",
+        "update-rate-period",
+        "delete-rate-period",
+      ].includes(action)
+    ) {
+      return await mutateRatePeriod(req, res);
+    }
+
+    if (action === "update-reservation") {
+      return await updateReservationData(req, res);
+    }
+
     if (req.body?.id && req.body?.changes) {
       return await updatePropertySettings(req, res);
     }
