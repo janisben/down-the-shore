@@ -12,8 +12,8 @@ window.SITE_DATA = {
     name: "Down the Shore",
     domain: "downtheshore.me",
     eyebrow: "Ocean City, New Jersey",
-    headline: "Charming homes for slowing down, getting comfortable, and making memories.",
-    intro: "A small collection of thoughtfully hosted shore homes for relaxed stays and memorable time together.",
+    headline: "Your Ocean City getaway starts here.",
+    intro: "Choose from two owner-hosted homes, see current availability and clear pricing, and book directly with Janis.",
     contactEmail: ""
   },
 
@@ -39,6 +39,8 @@ window.SITE_DATA = {
       dogFriendly: true,
      image: "assets/E9C0BBB1-28BE-4C74-A8C3-064DD75D5798_1_105_c.jpeg",
       imagePosition: "center",
+      homeCardImage: "assets/E9C0BBB1-28BE-4C74-A8C3-064DD75D5798_1_105_c.jpeg",
+      homeHighlights: "3 bedrooms · Sleeps 8 · Front porch",
       status: "Available for direct booking",
       summary: "A charming historic home with comfortable gathering spaces, a welcoming porch, and room to settle in.",
       description: "The Big Yellow House is a thoughtfully cared-for Ocean City home with historic character, a front porch, and comfortable spaces for a relaxed shore stay.",
@@ -65,6 +67,8 @@ window.SITE_DATA = {
       dogFriendly: true,
       image: "assets/hanging-chair.jpeg",
       imagePosition: "center",
+      homeCardImage: "assets/hanging-chair.jpeg",
+      homeHighlights: "1 bedroom · Sleeps 2 · Private outdoor nook",
       status: "Available for direct booking",
       summary: "A cozy one-bedroom hideaway designed for quiet mornings, relaxed evenings, and a slower pace.",
       description: "The Little Yellow Cottage is a private one-bedroom apartment with its own entrance and outdoor nook, thoughtfully prepared for an easy Ocean City stay.",
