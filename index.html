@@ -38,7 +38,7 @@
     content="https://downtheshoretest.vercel.app/assets/down-the-shore-social.png"
   >
 
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261223-home-refresh">
 </head>
 
 <body>
@@ -60,23 +60,35 @@
     <div class="eyebrow" data-eyebrow></div>
     <h1 data-headline></h1>
     <p data-intro></p>
-    <a class="button button-light" href="#homes">
-      See 2027 availability & prices
-    </a>
+    <div class="hero-actions">
+      <a class="button" href="#homes">
+        Explore the homes
+      </a>
+      <a class="button button-outline" href="contact.html">
+        Message Janis
+      </a>
+    </div>
   </div>
 </section>
 
-<section class="section" id="homes">
+<section class="trust-strip" aria-label="Why book directly">
+  <span>Book directly with the owner</span>
+  <span>Clear pricing</span>
+  <span>Dog-friendly options</span>
+  <span>No payment required to request dates</span>
+</section>
+
+<section class="section homes-section" id="homes">
 
   <div class="section-heading">
     <div class="eyebrow">Choose your stay</div>
 
     <h2>
-      Shore homes with a story of their own.
+      Choose the home that fits your stay.
     </h2>
 
     <p>
-      A small collection of thoughtfully hosted Ocean City homes,
+      Two welcoming Ocean City homes, each with its own personality,
       offered directly by their owner.
     </p>
   </div>
@@ -207,9 +219,9 @@
   Message Janis
 </a>
 
-<script src="site-data.js"></script>
+<script src="site-data.js?v=20261223-home-refresh"></script>
 <script src="photo-assets.js"></script>
-<script src="script.js"></script>
+<script src="script.js?v=20261223-home-refresh"></script>
 
 <script>
   document.getElementById("footerYear").textContent =
