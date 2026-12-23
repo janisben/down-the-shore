@@ -6812,6 +6812,524 @@ reservationList.addEventListener(
           "Accepted. The 24-hour payment hold has started."
         );
 
+
+      }
+
+
+
+
+      if (
+        action ===
+        "decline"
+      ) {
+
+
+        await updateReservation(
+          id,
+          {
+            status:
+              "declined",
+
+
+            hold_expires_at:
+              null
+          }
+        );
+
+
+
+
+        message(
+          portalMessage,
+          "Reservation request declined."
+        );
+
+
+      }
+
+
+
+
+      if (
+        action ===
+        "cancel"
+      ) {
+
+
+        const confirmed =
+          window.confirm(
+            "Cancel this reservation and reopen the dates?"
+          );
+
+
+
+
+        if (!confirmed) {
+          button.disabled =
+            false;
+
+
+          return;
+        }
+
+
+
+
+        await updateReservation(
+          id,
+          {
+            status:
+              "cancelled",
+
+
+            hold_expires_at:
+              null
+          }
+        );
+
+
+
+
+        message(
+          portalMessage,
+          "Reservation cancelled. The dates are available again."
+        );
+
+
+      }
+
+
+
+
+      if (
+        action ===
+        "save_lease_settings"
+      ) {
+        const reservation =
+          currentReservations.find(
+            item =>
+              item.id === id
+          );
+
+        if (!reservation) {
+          throw new Error(
+            "Reservation could not be found."
+          );
+        }
+
+        const rentalType =
+          card.querySelector(
+            "[data-lease-rental-type]"
+          ).value;
+
+        const securityDeposit =
+          Number(
+            card.querySelector(
+              "[data-lease-security-deposit]"
+            ).value || 0
+          );
+
+        const overrides = {};
+
+        const linens =
+          card.querySelector(
+            "[data-lease-linens]"
+          ).value.trim();
+
+        const beds =
+          card.querySelector(
+            "[data-lease-beds]"
+          ).value.trim();
+
+        const beachTags =
+          card.querySelector(
+            "[data-lease-beach-tags]"
+          ).value;
+
+        const beachChairs =
+          card.querySelector(
+            "[data-lease-beach-chairs]"
+          ).value;
+
+        if (linens) {
+          overrides.linens_text =
+            linens;
+        }
+
+        if (beds) {
+          overrides.bed_configuration =
+            beds;
+        }
+
+        if (beachTags !== "") {
+          overrides.beach_tags =
+            Number(beachTags);
+        }
+
+        if (beachChairs !== "") {
+          overrides.beach_chairs =
+            Number(beachChairs);
+        }
+
+        card
+          .querySelectorAll(
+            "[data-lease-boolean]"
+          )
+          .forEach(select => {
+            if (select.value === "") {
+              return;
+            }
+
+            overrides[
+              select.dataset.leaseBoolean
+            ] =
+              select.value === "true";
+          });
+
+        await updateReservation(
+          id,
+          {
+            rental_type:
+              rentalType,
+
+            security_deposit:
+              securityDeposit,
+
+            lease_overrides:
+              overrides
+          }
+        );
+
+        message(
+          portalMessage,
+          "Lease settings saved."
+        );
+      }
+
+
+      if (
+        action ===
+        "create_lease"
+      ) {
+        const reservation =
+          currentReservations.find(
+            item =>
+              item.id === id
+          );
+
+        if (!reservation) {
+          throw new Error(
+            "Reservation could not be found."
+          );
+        }
+
+        const originalText =
+          button.textContent;
+
+        button.textContent =
+          "Creating lease…";
+
+        message(
+          portalMessage,
+          "Creating lease and sending the guest signing email…"
+        );
+
+        try {
+          const leaseResult =
+            await createLeaseForReservation(
+              reservation
+            );
+
+          message(
+            portalMessage,
+            "Lease created and signing email sent to the guest."
+          );
+
+          window.alert(
+            leaseResult.email_sent
+              ? "Lease created. The signing email was sent to the guest."
+              : "Lease created, but the email was not confirmed as sent."
+          );
+        } catch (leaseError) {
+          window.alert(
+            `Lease error: ${leaseError.message}`
+          );
+
+          throw leaseError;
+        } finally {
+          button.textContent =
+            originalText;
+        }
+      }
+
+
+      if (
+        action ===
+        "owner_sign"
+      ) {
+        const reservation =
+          currentReservations.find(
+            item =>
+              item.id === id
+          );
+
+        const lease =
+          leaseForReservation(id);
+
+        if (
+          !reservation ||
+          !lease
+        ) {
+          throw new Error(
+            "Reservation or lease could not be found."
+          );
+        }
+
+        const originalText =
+          button.textContent;
+
+        button.textContent =
+          "Opening lease…";
+
+        try {
+          const result =
+            await prepareOwnerLeaseSignature(
+              reservation,
+              lease
+            );
+
+          if (!result.signing_url) {
+            throw new Error(
+              "Owner signing link was not returned."
+            );
+          }
+
+          window.location.href =
+            result.signing_url;
+        } finally {
+          button.textContent =
+            originalText;
+        }
+      }
+
+
+      if (
+        action ===
+        "paid"
+      ) {
+
+
+        const amount =
+          card
+            .querySelector(
+              "[data-amount]"
+            )
+            .value;
+
+
+
+
+        const method =
+          card
+            .querySelector(
+              "[data-method]"
+            )
+            .value;
+
+
+
+
+        if (
+          !amount ||
+          Number(amount) <= 0
+        ) {
+
+
+          throw new Error(
+            "Enter the payment amount first."
+          );
+
+
+        }
+
+
+
+
+    await addPayment(
+  id,
+  amount,
+  method,
+  card.querySelector(
+    "[data-received-date]"
+  )?.value
+);
+
+const reservation =
+  currentReservations.find(
+    item =>
+      item.id === id
+  );
+
+if (!reservation) {
+  throw new Error(
+    "Reservation could not be found."
+  );
+}
+
+const existingLease =
+  leaseForReservation(id);
+
+let leaseCreated =
+  false;
+
+if (!existingLease) {
+  await createLeaseForReservation(
+    reservation
+  );
+
+  leaseCreated =
+    true;
+}
+
+message(
+  portalMessage,
+  leaseCreated
+    ? `Payment recorded as ${method.replaceAll("_", " ")}. Lease created and signing email sent to the guest.`
+    : `Payment recorded as ${method.replaceAll("_", " ")}.`
+);
+
+
+
+
+      await refresh();
+
+
+
+
+      }  
+      } catch (err) {
+
+
+      message(
+        portalMessage,
+        err.message,
+        true
+      );
+
+
+
+
+    } finally {
+
+
+      button.disabled =
+        false;
+
+
+    }
+  }
+);
+
+
+
+
+pendingReservationList.addEventListener(
+  "click",
+  async event => {
+
+
+    const button =
+      event.target.closest(
+        "button[data-action]"
+      );
+
+
+
+
+    if (!button) {
+      return;
+    }
+
+
+
+
+    const card =
+      button.closest(
+        "[data-id]"
+      );
+
+
+
+
+    const id =
+      card.dataset.id;
+
+
+
+
+    const action =
+      button.dataset.action;
+
+
+
+
+    try {
+
+
+      button.disabled =
+        true;
+
+
+
+
+      if (
+        action ===
+        "accept"
+      ) {
+
+
+        const holdExpiresAt =
+          new Date(
+            Date.now() +
+            24 * 60 * 60 * 1000
+          ).toISOString();
+
+
+        await updateReservation(
+          id,
+          {
+            status:
+              "pending_payment",
+
+
+            hold_expires_at:
+              holdExpiresAt
+          }
+        );
+
+
+        const guestReservation =
+          currentReservations.find(
+            item =>
+              String(item.id) ===
+              String(id)
+          );
+
+        if (guestReservation) {
+          await sendReservationApprovalEmail({
+            ...guestReservation,
+            status: "pending_payment",
+            hold_expires_at:
+              holdExpiresAt
+          });
+        }
+
+
+        message(
+          portalMessage,
+          "Accepted. The 24-hour payment hold has started."
+        );
+
         await refresh();
 
 
