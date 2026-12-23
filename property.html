@@ -22,17 +22,26 @@
     <section class="detail-card"><div class="eyebrow">Amenities</div><ul class="amenities" data-amenities></ul></section>
     <section class="detail-card"><div class="eyebrow">Rates & policies</div><p data-rates-note></p><div class="published-rate-summary" data-published-rate-summary></div></section>
   </div>
-  <section class="weekly-list-section" data-weekly-list-section>
-    <div class="section-mini-heading"><div><div class="eyebrow">Published availability</div><h2>Available weeks</h2></div><p>Prefer a list? These are the currently published Saturday-to-Saturday weeks.</p></div>
-    <div class="weekly-rate-list" data-weekly-rate-list></div>
-  </section>
 </article>
 <aside class="booking-panel" id="booking">
   <div class="eyebrow">Direct booking request</div><h2>Ask about your dates</h2>
   <p>Your request will go directly to <strong data-owner-name></strong>, the owner of this home.</p>
   <p class="broker-disclosure">*Owner is a New Jersey licensed real estate broker.</p>
   <div data-calendar-mount></div>
+  <details class="weekly-list-section booking-week-list" data-weekly-list-section>
+    <summary>View all available weeks</summary>
+    <p>Saturday-to-Saturday dates and published weekly prices.</p>
+    <div class="weekly-rate-list" data-weekly-rate-list></div>
+  </details>
   <div class="quote-box quote-placeholder" data-quote-mount><div class="quote-placeholder-title">Your stay total</div><p>Select an available week or short-stay period to see the full price before you request it.</p></div>
+  <section class="booking-steps" aria-labelledby="booking-steps-title">
+    <h3 id="booking-steps-title">What happens next?</h3>
+    <ol>
+      <li><strong>Send your request.</strong> No payment is collected yet.</li>
+      <li><strong>Janis confirms the dates</strong> and sends the lease and payment options.</li>
+      <li><strong>Your first payment secures the booking.</strong></li>
+    </ol>
+  </section>
   <form class="form-grid" data-booking-form>
     <div class="date-fields"><label>Arrival<input type="date" name="arrival" required readonly></label><label>Departure<input type="date" name="departure" required readonly></label></div>
     <label>Number of guests<input type="number" name="guests" min="1" required></label>
