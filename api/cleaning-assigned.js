@@ -90,6 +90,9 @@ export default async function handler(
     let notificationContext =
       null;
 
+    const partnerNotificationErrors =
+      [];
+
 
     /*
       If reservationId was supplied,
@@ -186,10 +189,7 @@ export default async function handler(
 
 
       if (!cleaning) {
-        return res.status(404).json({
-          error:
-            "No cleaning assignment was found for this reservation"
-        });
+        cleaning = {};
       }
 
 
@@ -237,7 +237,7 @@ export default async function handler(
           await fetch(
             `${supabaseUrl}/rest/v1/properties?id=eq.${encodeURIComponent(
               reservation.property_id
-            )}&select=id,name&limit=1`,
+            )}&select=*&limit=1`,
             {
               headers:
                 authHeaders
@@ -261,6 +261,244 @@ export default async function handler(
           null;
       }
 
+
+      /*
+        Fox and Berger are notified only after the first confirmed payment,
+        because this endpoint is called from the first-payment booking flow.
+        Each recipient is logged separately so repeat calls cannot send duplicates.
+      */
+      const calendarPartners = [
+        {
+          name:
+            "Tony Florentine",
+          company:
+            "Fox Real Estate",
+          email:
+            "tonyf@foxocnj.com"
+        },
+        {
+          name:
+            "Eugene Kalatsjov",
+          company:
+            "Berger Real Estate",
+          email:
+            "ek@bergerrealty.com"
+        }
+      ];
+
+      const bookingPropertyName =
+        property?.name ||
+        suppliedPropertyName ||
+        "Down the Shore rental";
+
+      const bookingAddress =
+        property?.address ||
+        property?.property_address ||
+        property?.street_address ||
+        "";
+
+      const blockStart =
+        reservation.arrival_date ||
+        "";
+
+      const blockEnd =
+        reservation.departure_date ||
+        "";
+
+      for (
+        const partner of
+        calendarPartners
+      ) {
+        try {
+          const priorPartnerResponse =
+            await fetch(
+              `${supabaseUrl}/rest/v1/reservation_notifications?reservation_id=eq.${encodeURIComponent(
+                reservationId
+              )}&notification_type=eq.calendar_block&recipient_email=eq.${encodeURIComponent(
+                partner.email
+              )}&select=id&limit=1`,
+              {
+                headers:
+                  authHeaders
+              }
+            );
+
+          if (!priorPartnerResponse.ok) {
+            throw new Error(
+              `Could not check ${partner.company} notification history: ${await priorPartnerResponse.text()}`
+            );
+          }
+
+          const priorPartnerNotifications =
+            await priorPartnerResponse.json();
+
+          if (
+            priorPartnerNotifications.length
+          ) {
+            continue;
+          }
+
+          const partnerSubject =
+            `Block dates — ${bookingPropertyName} — ${blockStart} to ${blockEnd}`;
+
+          const partnerHtml = `
+            <div style="
+              font-family:Arial,Helvetica,sans-serif;
+              max-width:620px;
+              margin:0 auto;
+              line-height:1.6;
+              color:#172334;
+            ">
+              <h2 style="
+                color:#0d2b4d;
+                font-family:Georgia,'Times New Roman',serif;
+                font-weight:400;
+              ">
+                Down the Shore
+              </h2>
+
+              <p>
+                Hi ${esc(partner.name)},
+              </p>
+
+              <p>
+                An owner rental has been confirmed and paid.
+                Please block the following dates on your rental calendar.
+              </p>
+
+              <div style="
+                background:#f7f4ef;
+                padding:18px;
+                margin:20px 0;
+              ">
+                <strong>
+                  ${esc(bookingPropertyName)}
+                </strong>
+
+                ${bookingAddress
+                  ? `<br>${esc(bookingAddress)}`
+                  : ""}
+
+                <br><br>
+
+                <strong>
+                  ${esc(blockStart)} through ${esc(blockEnd)}
+                </strong>
+              </div>
+
+              <p>
+                Thank you!<br>
+                Janis<br>
+                Down the Shore
+              </p>
+            </div>
+          `;
+
+          const partnerEmailResponse =
+            await fetch(
+              "https://api.resend.com/emails",
+              {
+                method:
+                  "POST",
+
+                headers: {
+                  Authorization:
+                    `Bearer ${process.env.RESEND_API_KEY}`,
+
+                  "Content-Type":
+                    "application/json"
+                },
+
+                body:
+                  JSON.stringify({
+                    from:
+                      "Down the Shore <bookings@mail.downtheshore.me>",
+
+                    to: [
+                      partner.email
+                    ],
+
+                    bcc: [
+                      process.env.OWNER_EMAIL ||
+                      "janisbenstock@gmail.com"
+                    ],
+
+                    subject:
+                      partnerSubject,
+
+                    html:
+                      partnerHtml
+                  })
+              }
+            );
+
+          let partnerEmailData = {};
+
+          try {
+            partnerEmailData =
+              await partnerEmailResponse.json();
+          } catch (_) {}
+
+          if (!partnerEmailResponse.ok) {
+            throw new Error(
+              partnerEmailData.message ||
+              `${partner.company} email failed`
+            );
+          }
+
+          const partnerRecordResponse =
+            await fetch(
+              `${supabaseUrl}/rest/v1/reservation_notifications`,
+              {
+                method:
+                  "POST",
+
+                headers: {
+                  ...authHeaders,
+                  "Content-Type":
+                    "application/json",
+                  Prefer:
+                    "return=minimal"
+                },
+
+                body:
+                  JSON.stringify({
+                    reservation_id:
+                      reservationId,
+                    notification_type:
+                      "calendar_block",
+                    recipient_email:
+                      partner.email,
+                    sent_at:
+                      new Date().toISOString(),
+                    details: {
+                      company:
+                        partner.company,
+                      arrival_date:
+                        blockStart,
+                      departure_date:
+                        blockEnd
+                    }
+                  })
+              }
+            );
+
+          if (!partnerRecordResponse.ok) {
+            throw new Error(
+              `Could not record ${partner.company} notification: ${await partnerRecordResponse.text()}`
+            );
+          }
+        } catch (partnerError) {
+          console.error(
+            `${partner.company} calendar notification error:`,
+            partnerError
+          );
+
+          partnerNotificationErrors.push(
+            `${partner.company}: ${partnerError.message}`
+          );
+        }
+      }
 
       cleanerEmail =
         cleaning.cleaner_email ||
@@ -590,6 +828,17 @@ export default async function handler(
       }
     }
 
+
+    if (
+      partnerNotificationErrors.length
+    ) {
+      return res.status(502).json({
+        error:
+          "The cleaner email was sent, but one or more calendar notices failed.",
+        details:
+          partnerNotificationErrors
+      });
+    }
 
     return res.status(200).json({
       success: true,
